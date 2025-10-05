@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>🎥 Movie Explorer</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: linear-gradient(to right, #141e30, #243b55);
+      color: #fff;
+      text-align: center;
+      padding: 20px;
+    }
+
+    h1 {
+      font-size: 2rem;
+      margin-bottom: 20px;
+    }
+
+    input {
+      padding: 10px;
+      border-radius: 5px;
+      border: none;
+      width: 250px;
+    }
+
+    button {
+      padding: 10px 15px;
+      border: none;
+      border-radius: 5px;
+      background-color: #ff9800;
+      color: white;
+      font-weight: bold;
+      cursor: pointer;
+      margin-left: 5px;
+    }
+
+    button:hover {
+      background-color: #e68900;
+    }
+
+    .movies {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      margin-top: 20px;
+      gap: 20px;
+    }
+
+    .movie-card {
+      background: rgba(255, 255, 255, 0.1);
+      padding: 10px;
+      border-radius: 10px;
+      width: 180px;
+      cursor: pointer;
+      transition: transform 0.2s;
+    }
+
+    .movie-card:hover {
+      transform: scale(1.05);
+    }
+
+    .movie-card img {
+      width: 100%;
+      border-radius: 10px;
+      height: 270px;
+      object-fit: cover;
+    }
+
+    .movie-card h3 {
+      font-size: 1rem;
+      margin: 5px 0;
+    }
+
+    .movie-card p {
+      margin: 0;
+      font-size: 0.9rem;
+    }
+
+    #movieDetails {
+      margin-top: 30px;
+      background: rgba(0, 0, 0, 0.3);
+      padding: 20px;
+      border-radius: 10px;
+      display: none;
+    }
+
+    #loadMore {
+      margin-top: 20px;
+      display: none;
+    }
+
+    .error {
+      color: #ffeb3b;
+      margin-top: 15px;
+      font-weight: bold;
+    }
+
+    .favorite {
+      background-color: #4caf50;
+    }
+
+    .favorite:hover {
+      background-color: #45a049;
+    }
+  </style>
+</head>
+<body>
+  <h1>🎬 Movie Explorer</h1>
+
+  <div>
+    <input type="text" id="searchInput" placeholder="Search for a movie..." />
+    <button id="searchBtn">Search</button>
+  </div>
+
+  <div id="errorMsg" class="error"></div>
+
+  <div id="moviesContainer" class="movies"></div>
+  <button id="loadMore">Load More</button>
+
+  <div id="movieDetails"></div>
+
+  <script>
+    const apiKey = "YOUR_API_KEY_HERE"; // 🔑 Replace with your OMDb API key
+    const searchInput = document.getElementById("searchInput");
+    const searchBtn = document.getElementById("searchBtn");
+    const moviesContainer = document.getElementById("moviesContainer");
+    const loadMoreBtn = document.getElementById("loadMore");
+    const movieDetails = document.getElementById("movieDetails");
+    const errorMsg = document.getElementById("errorMsg");
+
+    let currentPage = 1;
+    let currentSearch = "";
+
+    // --- Promise-based function to fetch movie details ---
+    function fetchMovieDetails(id) {
+      return new Promise((resolve, reject) => {
+        movieDetails.innerHTML = "<p>Loading details...</p>";
+        movieDetails.style.display = "block";
+
+        fetch(`https://www.omdbapi.com/?i=${id}&apikey=${apiKey}`)
+          .then(res => {
+            if (!res.ok) reject("Failed to fetch movie details.");
+            return res.json();
+          })
+          .then(data => {
+            if (data.Response === "False") reject("Movie details not found.");
+            resolve(data);
+          })
+          .catch(() => reject("Network error. Please try again later."));
+      });
+    }
+
+    // --- Display movie cards ---
+    function displayMovies(movies) {
+      movies.forEach(movie => {
+        const card = document.createElement("div");
+        card.className = "movie-card";
+        card.innerHTML = `
+          <img src="${movie.Poster !== "N/A" ? movie.Poster : "https://via.placeholder.com/150"}" alt="${movie.Title}" />
+          <h3>${movie.Title}</h3>
+          <p>Year: ${movie.Year}</p>
+        `;
+        card.addEventListener("click", () => showMovieDetails(movie.imdbID));
+        moviesContainer.appendChild(card);
+      });
+    }
+
+    // --- Fetch movies by keyword (async/await) ---
+    async function fetchMovies(keyword, page = 1) {
+      try {
+        errorMsg.textContent = "Loading movies...";
+        const res = await fetch(`https://www.omdbapi.com/?s=${keyword}&page=${page}&apikey=${apiKey}`);
+        const data = await res.json();
+
+        if (data.Response === "False") {
+          throw new Error(data.Error || "No movies found.");
+        }
+
+        displayMovies(data.Search);
+        errorMsg.textContent = "";
+        loadMoreBtn.style.display = "block";
+      } catch (error) {
+        errorMsg.textContent = error.message;
+      }
+    }
+
+    // --- Show selected movie details ---
+    async function showMovieDetails(id) {
+      try {
+        const data = await fetchMovieDetails(id);
+        movieDetails.innerHTML = `
+          <h2>${data.Title} (${data.Year})</h2>
+          <p><strong>⭐ Rating:</strong> ${data.imdbRating}</p>
+          <p><strong>🎬 Genre:</strong> ${data.Genre}</p>
+          <p><strong>🧾 Plot:</strong> ${data.Plot}</p>
+          <button class="favorite" onclick="addToFavorites('${data.imdbID}', '${data.Title}')">❤️ Add to Favorites</button>
+        `;
+      } catch (error) {
+        movieDetails.innerHTML = `<p class="error">${error}</p>`;
+      }
+    }
+
+    // --- Add movie to favorites in localStorage ---
+    function addToFavorites(id, title) {
+      const favorites = JSON.parse(localStorage.getItem("favorites")) || [];
+      if (!favorites.some(fav => fav.id === id)) {
+        favorites.push({ id, title });
+        localStorage.setItem("favorites", JSON.stringify(favorites));
+        alert(`${title} added to favorites!`);
+      } else {
+        alert(`${title} is already in favorites!`);
+      }
+    }
+
+    // --- Handle Search ---
+    searchBtn.addEventListener("click", () => {
+      const keyword = searchInput.value.trim();
+      if (!keyword) {
+        errorMsg.textContent = "Please enter a movie title!";
+        return;
+      }
+
+      currentSearch = keyword;
+      currentPage = 1;
+      moviesContainer.innerHTML = "";
+      movieDetails.style.display = "none";
+
+      fetchMovies(keyword, currentPage);
+    });
+
+    // --- Load more results ---
+    loadMoreBtn.addEventListener("click", () => {
+      currentPage++;
+      fetchMovies(currentSearch, currentPage);
+    });
+
+    // --- Load favorites from localStorage on start ---
+    window.addEventListener("load", () => {
+      const favorites = JSON.parse(localStorage.getItem("favorites")) || [];
+      if (favorites.length) {
+        console.log("❤️ Your favorites:", favorites);
+      }
+    });
+  </script>
+</body>
+</html>
